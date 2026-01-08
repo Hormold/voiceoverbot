@@ -220,3 +220,86 @@ export function sendContinuousTypingAction(
     },
   };
 }
+
+/**
+ * Splits a long message into chunks that fit within Telegram's message limit.
+ * Telegram's limit is 4096 characters, we use 3996 to have a safety margin.
+ * Tries to split at newlines or spaces for better readability.
+ */
+function splitMessage(text: string, maxLength = 3996): string[] {
+  if (text.length <= maxLength) {
+    return [text];
+  }
+
+  const chunks: string[] = [];
+  let remainingText = text;
+
+  while (remainingText.length > 0) {
+    if (remainingText.length <= maxLength) {
+      chunks.push(remainingText);
+      break;
+    }
+
+    // Try to find a good split point (newline or space) within the limit
+    let splitIndex = maxLength;
+
+    // First try to split at a newline
+    const lastNewline = remainingText.lastIndexOf('\n', maxLength);
+    if (lastNewline > maxLength * 0.7) { // Only use newline if it's not too far back
+      splitIndex = lastNewline + 1;
+    } else {
+      // Otherwise try to split at a space
+      const lastSpace = remainingText.lastIndexOf(' ', maxLength);
+      if (lastSpace > maxLength * 0.7) { // Only use space if it's not too far back
+        splitIndex = lastSpace + 1;
+      }
+      // If no good split point found, just split at maxLength
+    }
+
+    chunks.push(remainingText.substring(0, splitIndex));
+    remainingText = remainingText.substring(splitIndex);
+  }
+
+  return chunks;
+}
+
+/**
+ * Sends a message to Telegram, automatically splitting it into multiple messages
+ * if it exceeds Telegram's message length limit (4096 characters).
+ * Uses 3996 character limit for safety margin.
+ */
+export async function sendLongMessage(
+  bot: TelegramBot,
+  chatId: number | string,
+  text: string,
+  options?: any,
+): Promise<void> {
+  const chunks = splitMessage(text);
+
+  for (let i = 0; i < chunks.length; i++) {
+    const chunk = chunks[i];
+    const isLastChunk = i === chunks.length - 1;
+
+    // Only apply original options (like reply_to_message_id) to the first message
+    const messageOptions = i === 0 ? options : { parse_mode: options?.parse_mode };
+
+    try {
+      await bot.sendMessage(chatId, chunk, messageOptions);
+
+      // Small delay between messages to avoid rate limiting
+      if (!isLastChunk) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+    } catch (error: any) {
+      // If we get a 400 error about message being too long, try splitting further
+      if (error.response?.body?.error_code === 400 &&
+          error.response?.body?.description?.includes('message is too long')) {
+        log(`Message still too long (${chunk.length} chars), splitting further...`);
+        // Recursively split with smaller chunks
+        await sendLongMessage(bot, chatId, chunk, messageOptions);
+      } else {
+        throw error;
+      }
+    }
+  }
+}

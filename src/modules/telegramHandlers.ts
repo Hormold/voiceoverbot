@@ -6,6 +6,7 @@ import {
   downloadVoiceToBuffer,
   extractAudioFromVideoNote,
   sendContinuousTypingAction,
+  sendLongMessage,
 } from './utils.js';
 import { transcribeAudio } from './aiService.js';
 
@@ -61,7 +62,8 @@ export function initializeTelegramHandlers(bot: TelegramBot) {
         }) by ${ctx.from.username || ctx.from.id}`,
       );
       try {
-        await bot.sendMessage(
+        await sendLongMessage(
+          bot,
           ctx.chat.id,
           'Hello! I am a bot that transcribes voice messages and video notes (video circles). Please give me admin rights to track all voice messages in the chat.',
         );
@@ -114,7 +116,7 @@ export function initializeTelegramHandlers(bot: TelegramBot) {
           : transcribedText;
 
       typingAction.stop();
-      await bot.sendMessage(chatId, template, {
+      await sendLongMessage(bot, chatId, template, {
         reply_to_message_id: messageId,
         parse_mode: 'HTML',
       });
@@ -127,7 +129,8 @@ export function initializeTelegramHandlers(bot: TelegramBot) {
         `Error processing voice message from ${username} in chat ${chatId}: ${errorMessage}`,
       );
       try {
-        await bot.sendMessage(
+        await sendLongMessage(
+          bot,
           chatId,
           "Sorry, I couldn't process your voice message. Please try again.", // This should be configurable
           { reply_to_message_id: messageId },
@@ -185,7 +188,7 @@ export function initializeTelegramHandlers(bot: TelegramBot) {
           : `${transcribedText}`;
 
       typingAction.stop();
-      await bot.sendMessage(chatId, template, {
+      await sendLongMessage(bot, chatId, template, {
         reply_to_message_id: messageId,
         parse_mode: 'HTML',
       });
@@ -218,7 +221,7 @@ export function initializeTelegramHandlers(bot: TelegramBot) {
             'There was an issue processing the video format. Please try sending a voice message instead.';
         }
 
-        await bot.sendMessage(chatId, replyMessage, {
+        await sendLongMessage(bot, chatId, replyMessage, {
           reply_to_message_id: messageId,
         });
       } catch (replyError) {
@@ -270,7 +273,7 @@ export function initializeTelegramHandlers(bot: TelegramBot) {
             replyText += `\n\n<b>TLDR:</b>\n${tldr}`;
           }
 
-          await bot.sendMessage(chatId, replyText, {
+          await sendLongMessage(bot, chatId, replyText, {
             parse_mode: 'HTML',
             reply_to_message_id: msg.message_id,
           });
@@ -281,7 +284,8 @@ export function initializeTelegramHandlers(bot: TelegramBot) {
           log(
             `Error processing audio document ${document.file_name || document.file_id} from chat ${chatId}: ${error.message}`,
           );
-          await bot.sendMessage(
+          await sendLongMessage(
+            bot,
             chatId,
             "Sorry, I couldn't process this audio document. Please try another file or check if it's a valid audio format.",
             { reply_to_message_id: msg.message_id },
@@ -299,7 +303,8 @@ export function initializeTelegramHandlers(bot: TelegramBot) {
         // or if they send something completely random as a document.
         // To avoid spamming, let's only reply if it's explicitly an 'audio/*' mime type that's not supported.
         if (document.mime_type.startsWith('audio/')) {
-          await bot.sendMessage(
+          await sendLongMessage(
+            bot,
             chatId,
             `Sorry, the audio format ${document.mime_type} is not supported. Please try one of: MP3, M4A, OGG, WAV, AAC.`,
             { reply_to_message_id: msg.message_id },
